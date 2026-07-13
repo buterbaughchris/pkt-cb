@@ -28,10 +28,10 @@
   .controls.search-mode{grid-template-columns:2fr 1.5fr 1fr auto auto;}
   @media(max-width:900px){.controls.set-mode,.controls.search-mode{grid-template-columns:1fr;}}
   .stats{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
-  .stat-card{background:var(--panel);padding:14px 20px;border-radius:10px;border:1px solid var(--border);flex:1;min-width:160px;}
+  .stat-card{background:var(--panel);padding:14px 20px;border-radius:10px;border:1px solid var(--border);flex:1;min-width:150px;}
   .stat-card .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:1px;}
   .stat-card .value{font-size:24px;font-weight:700;margin-top:4px;}
-  .stat-card.owned .value{color:var(--green);} .stat-card.need .value{color:var(--red);} .stat-card.pct .value{color:var(--accent);}
+  .stat-card.owned .value{color:var(--green);} .stat-card.total .value{color:var(--accent-2);} .stat-card.need .value{color:var(--red);} .stat-card.pct .value{color:var(--accent);}
   .progress{height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;margin-top:8px;}
   .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));transition:width .4s;}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;}
@@ -140,7 +140,8 @@
 </header>
 <div class="container">
   <div class="stats">
-    <div class="stat-card owned"><div class="label">Total Cards Owned</div><div class="value" id="globalOwned">0</div></div>
+    <div class="stat-card owned"><div class="label">📇 Unique Cards</div><div class="value" id="globalUnique">0</div></div>
+    <div class="stat-card total"><div class="label">🃏 Total Cards (w/ Variants)</div><div class="value" id="globalOwned">0</div></div>
     <div class="stat-card"><div class="label">Unique Sets</div><div class="value" id="globalSets">0</div></div>
     <div class="stat-card"><div class="label">Active Goals</div><div class="value" id="globalGoals">0</div></div>
     <div class="stat-card pct"><div class="label">Est. Value</div><div class="value" id="globalValue" style="font-size:20px;">$0</div></div>
@@ -223,7 +224,6 @@ document.getElementById("langSelect").value = language;
 /* ===== Cloud sync (Firebase) ===== */
 let fb={ready:false,user:null,db:null,auth:null,fns:{}};
 let syncTimer=null;
-/* Intercept saves so any change auto-syncs to cloud */
 const _origSet = localStorage.setItem.bind(localStorage);
 localStorage.setItem = function(k,v){ _origSet(k,v); if(k==="pokeCollection"||k==="pokeGoals") scheduleCloudSync(); };
 
@@ -241,12 +241,12 @@ async function cloudLoad(){
     const snap=await fb.fns.getDoc(fb.fns.doc(fb.db,"users",fb.user.uid));
     if(snap.exists()){
       const d=snap.data();
-      collection={...(collection||{}),...(d.collection||{})};   // merge (union) local + cloud
+      collection={...(collection||{}),...(d.collection||{})};
       goals={...(goals||{}),...(d.goals||{})};
       _origSet("pokeCollection",JSON.stringify(collection));
       _origSet("pokeGoals",JSON.stringify(goals));
     }
-    await cloudSync(); // push merged union back up so all devices converge
+    await cloudSync();
     updateGlobalStats(); if(mode==="goals") renderGoalsView(); else renderCards();
     setSyncBadge("saved");
   }catch(e){ setSyncBadge("error",e.code||e.message); } }
@@ -513,6 +513,7 @@ function toggleVariant(id, vk){
   if(!collection[id].variants) collection[id].variants=[];
   const arr=collection[id].variants, i=arr.indexOf(vk);
   if(i>=0) arr.splice(i,1); else arr.push(vk);
+  /* if user removed the last variant, keep the card as owned (empty variants = counts as 1) */
   localStorage.setItem("pokeCollection",JSON.stringify(collection));
   renderVariantSection(c); refreshModalAddBtn(id); renderCards(); updateGlobalStats();
   if((mode==="pokemon"||mode==="artist")&&searchQuery) updateGoalStatsForCurrentSearch(searchTotal);
@@ -555,11 +556,15 @@ function closeModal(){ document.getElementById("modalOverlay").classList.remove(
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ closeModal(); closeLogin(); } });
 
 /* ---------- Stats + Import/Export ---------- */
+function ownedCount(entry){ const v=(entry&&entry.variants)||[]; return v.length>0?v.length:1; }
 function updateGlobalStats(){ const e=Object.values(collection);
-  document.getElementById("globalOwned").textContent=e.length;
+  const uniqueCards=e.length;
+  const totalCards=e.reduce((s,x)=>s+ownedCount(x),0);
+  document.getElementById("globalUnique").textContent=uniqueCards;
+  document.getElementById("globalOwned").textContent=totalCards;
   document.getElementById("globalSets").textContent=new Set(e.map(x=>x.set).filter(Boolean)).size;
   document.getElementById("globalGoals").textContent=Object.keys(goals).length;
-  const val=e.reduce((s,x)=>s+(+x.price||0),0);
+  const val=e.reduce((s,x)=>s+((+x.price||0)*ownedCount(x)),0);
   document.getElementById("globalValue").textContent="$"+val.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function exportCollection(){ const payload={collection,goals,exported:new Date().toISOString()};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob), a=document.createElement("a");
