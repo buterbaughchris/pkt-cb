@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pokémon Card Collection Tracker</title>
+<style>
+  :root{--bg:#0f1220;--panel:#171a2e;--panel-2:#1f2340;--text:#e8ecff;--muted:#8b91b8;
+    --accent:#ffcb05;--accent-2:#3d7dca;--red:#ee1515;--green:#3fb950;--border:#2a2f52;--purple:#a855f7;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+  header{background:linear-gradient(90deg,var(--accent-2),#2a5aa0);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:4px solid var(--accent);flex-wrap:wrap;gap:12px;}
+  header h1{margin:0;font-size:22px;} header h1 span{color:var(--accent);}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  button,select,input{background:var(--panel-2);color:var(--text);border:1px solid var(--border);padding:8px 12px;border-radius:8px;font-size:14px;cursor:pointer;font-family:inherit;}
+  input{cursor:text;} button:hover{background:#2b3060;}
+  button.primary{background:var(--accent);color:#222;font-weight:600;border:none;} button.primary:hover{background:#ffd633;}
+  button.danger{background:var(--red);border:none;color:white;}
+  .lang-select{background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);}
+  .container{padding:20px 24px;max-width:1400px;margin:0 auto;}
+  .tabs{display:flex;gap:4px;margin-bottom:16px;background:var(--panel);padding:6px;border-radius:12px;border:1px solid var(--border);max-width:fit-content;flex-wrap:wrap;}
+  .tab{padding:10px 20px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--muted);border:none;background:transparent;}
+  .tab:hover{color:var(--text);} .tab.active{background:var(--accent);color:#222;}
+  .controls{display:grid;gap:12px;background:var(--panel);padding:16px;border-radius:12px;margin-bottom:20px;border:1px solid var(--border);}
+  .controls.set-mode{grid-template-columns:2fr 1fr 1fr auto;}
+  .controls.search-mode{grid-template-columns:2fr 1.5fr 1fr auto auto;}
+  @media(max-width:900px){.controls.set-mode,.controls.search-mode{grid-template-columns:1fr;}}
+  .stats{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+  .stat-card{background:var(--panel);padding:14px 20px;border-radius:10px;border:1px solid var(--border);flex:1;min-width:160px;}
+  .stat-card .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:1px;}
+  .stat-card .value{font-size:24px;font-weight:700;margin-top:4px;}
+  .stat-card.owned .value{color:var(--green);} .stat-card.need .value{color:var(--red);} .stat-card.pct .value{color:var(--accent);}
+  .progress{height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;margin-top:8px;}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));transition:width .4s;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;}
+  .card{background:var(--panel);border-radius:10px;overflow:hidden;border:2px solid var(--border);position:relative;display:flex;flex-direction:column;transition:all .15s;}
+  .card:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 8px 20px rgba(0,0,0,.4);}
+  .card.owned{border-color:var(--green);}
+  .card.owned::after{content:"✓";position:absolute;top:8px;right:8px;background:var(--green);color:white;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;z-index:2;}
+  .card-clickable{cursor:pointer;}
+  .imgbox{width:100%;aspect-ratio:245/337;background:#000;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;text-align:center;padding:8px;overflow:hidden;}
+  .imgbox img{width:100%;height:100%;object-fit:cover;display:block;}
+  .card-info{padding:10px;flex:1;display:flex;flex-direction:column;gap:4px;}
+  .card-name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .card-meta{color:var(--muted);font-size:11px;line-height:1.4;}
+  .card-actions{padding:0 10px 10px 10px;}
+  .add-btn{width:100%;padding:8px;border-radius:6px;border:none;font-weight:600;font-size:13px;cursor:pointer;}
+  .add-btn.add{background:var(--accent);color:#222;} .add-btn.add:hover{background:#ffd633;}
+  .add-btn.remove{background:var(--panel-2);color:var(--green);border:1px solid var(--green);}
+  .add-btn.remove:hover{background:var(--red);color:white;border-color:var(--red);}
+  .loading,.empty{text-align:center;padding:60px 20px;color:var(--muted);font-size:16px;}
+  .loading::after{content:"";display:inline-block;width:20px;height:20px;border:3px solid var(--muted);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin-left:10px;vertical-align:middle;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .set-header{display:flex;align-items:center;gap:16px;margin-bottom:16px;background:var(--panel);padding:16px;border-radius:12px;border:1px solid var(--border);}
+  .set-header img{height:50px;} .set-header h2{margin:0 0 4px 0;} .set-header .meta{color:var(--muted);font-size:13px;}
+  .load-more{text-align:center;margin-top:24px;}
+  .hint{background:var(--panel-2);border-left:3px solid var(--accent);padding:10px 14px;border-radius:6px;font-size:13px;color:var(--muted);margin-bottom:16px;}
+  .goals-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;}
+  .goal-card{background:var(--panel);border-radius:12px;padding:18px;border:1px solid var(--border);cursor:pointer;display:flex;flex-direction:column;gap:10px;}
+  .goal-card:hover{transform:translateY(-3px);border-color:var(--accent);}
+  .goal-card.complete{border-color:var(--green);background:linear-gradient(135deg,var(--panel),#1a2e1e);}
+  .goal-header{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .goal-title{font-size:18px;font-weight:700;display:flex;align-items:center;gap:8px;}
+  .goal-type-badge{font-size:10px;text-transform:uppercase;letter-spacing:1px;background:var(--accent-2);color:white;padding:3px 8px;border-radius:4px;}
+  .goal-type-badge.artist{background:var(--purple);}
+  .goal-progress-row{display:flex;justify-content:space-between;align-items:baseline;}
+  .goal-count{font-size:14px;color:var(--muted);} .goal-pct{font-size:28px;font-weight:800;color:var(--accent);}
+  .goal-card.complete .goal-pct{color:var(--green);}
+  .goal-actions{display:flex;gap:6px;justify-content:flex-end;} .goal-actions button{padding:4px 10px;font-size:12px;}
+  .goal-remove{background:transparent;border:1px solid var(--border);color:var(--muted);}
+  .goal-remove:hover{background:var(--red);border-color:var(--red);color:white;}
+  .track-goal-btn{background:linear-gradient(90deg,var(--purple),#ec4899);color:white;border:none;padding:10px 16px;border-radius:8px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+  .track-goal-btn.tracked{background:var(--panel-2);border:1px solid var(--green);color:var(--green);}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:1000;display:none;align-items:flex-start;justify-content:center;padding:30px 16px;overflow-y:auto;backdrop-filter:blur(4px);}
+  .modal-overlay.open{display:flex;}
+  .modal{background:var(--panel);border-radius:16px;max-width:1000px;width:100%;border:1px solid var(--border);box-shadow:0 20px 60px rgba(0,0,0,.6);position:relative;overflow:hidden;}
+  .modal-close{position:absolute;top:14px;right:14px;background:var(--panel-2);border:1px solid var(--border);width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer;z-index:5;}
+  .modal-close:hover{background:var(--red);color:white;}
+  .modal-body{display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;padding:24px;}
+  @media(max-width:750px){.modal-body{grid-template-columns:1fr;}}
+  .modal-img-col{text-align:center;min-width:0;}
+  .modal-img-col .imgbox{max-width:320px;margin:auto;background:transparent;border-radius:12px;}
+  .modal-img-col .imgbox img{border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5);object-fit:contain;}
+  .modal-add-btn{width:100%;max-width:320px;margin-top:14px;padding:12px;font-weight:700;}
+  .modal-detail-col{min-width:0;overflow:hidden;}
+  .modal h2{margin:0 0 6px 0;font-size:24px;} .modal .sub{color:var(--muted);margin-bottom:16px;}
+  .detail-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+  .detail-chip{background:var(--panel-2);border:1px solid var(--border);padding:6px 12px;border-radius:20px;font-size:13px;} .detail-chip b{color:var(--accent);}
+  .section-title{font-size:15px;font-weight:700;margin:18px 0 10px 0;padding-bottom:6px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+  .price-wrap{overflow-x:auto;max-width:100%;}
+  .price-table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;}
+  .price-table th,.price-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .price-table th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;}
+  .price-market{color:var(--green);font-weight:700;}
+  .price-source{display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;} .price-source h4{margin:0;}
+  .price-updated{font-size:11px;color:var(--muted);}
+  .variant-grid{display:flex;flex-wrap:wrap;gap:10px;}
+  .variant-chip{background:var(--panel-2);border:2px solid var(--border);border-radius:12px;padding:12px 14px;min-width:130px;cursor:pointer;transition:all .15s;display:flex;flex-direction:column;gap:2px;}
+  .variant-chip:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .variant-chip.owned{border-color:var(--green);background:linear-gradient(135deg,var(--panel-2),#16281c);}
+  .variant-name{font-weight:700;font-size:13px;}
+  .variant-price{color:var(--green);font-weight:700;font-size:15px;}
+  .variant-toggle{font-size:11px;color:var(--muted);margin-top:4px;font-weight:600;}
+  .variant-chip.owned .variant-toggle{color:var(--green);}
+  footer{text-align:center;padding:20px;color:var(--muted);font-size:12px;border-top:1px solid var(--border);margin-top:40px;}
+  a{color:var(--accent);text-decoration:none;}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ Pokémon <span>Card Tracker</span></h1>
+  <div class="actions">
+    <select class="lang-select" id="langSelect" onchange="onLangChange()" title="Card language">
+      <option value="en">🇺🇸 English</option>
+      <option value="ja">🇯🇵 Japanese</option>
+      <option value="fr">🇫🇷 French</option>
+      <option value="de">🇩🇪 German</option>
+      <option value="es">🇪🇸 Spanish</option>
+      <option value="it">🇮🇹 Italian</option>
+      <option value="pt-br">🇧🇷 Portuguese</option>
+      <option value="zh-tw">🇹🇼 Chinese (Trad.)</option>
+    </select>
+    <button onclick="exportCollection()">💾 Export</button>
+    <button onclick="document.getElementById('importFile').click()">📂 Import</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importCollection(event)">
+    <button class="danger" onclick="resetCollection()">🗑️ Reset</button>
+  </div>
+</header>
+<div class="container">
+  <div class="stats">
+    <div class="stat-card owned"><div class="label">Total Cards Owned</div><div class="value" id="globalOwned">0</div></div>
+    <div class="stat-card"><div class="label">Unique Sets</div><div class="value" id="globalSets">0</div></div>
+    <div class="stat-card"><div class="label">Active Goals</div><div class="value" id="globalGoals">0</div></div>
+    <div class="stat-card pct"><div class="label">Est. Value</div><div class="value" id="globalValue" style="font-size:20px;">$0</div></div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-mode="set" onclick="setMode('set',event)">📚 By Set</button>
+    <button class="tab" data-mode="pokemon" onclick="setMode('pokemon',event)">🐉 By Pokémon</button>
+    <button class="tab" data-mode="artist" onclick="setMode('artist',event)">🎨 By Artist</button>
+    <button class="tab" data-mode="goals" onclick="setMode('goals',event)">🎯 Goals</button>
+  </div>
+  <div class="controls set-mode" id="setControls">
+    <select id="setSelect" onchange="loadSet()"><option value="">-- Select a Set --</option></select>
+    <input type="text" id="setSearch" placeholder="🔍 Filter by name or #" oninput="renderCards()">
+    <select id="ownFilter" onchange="renderCards()"><option value="all">Show All</option><option value="owned">Owned Only</option><option value="need">Need Only</option></select>
+    <button class="primary" onclick="markAllVisible()">Mark Visible Owned</button>
+  </div>
+  <div class="controls search-mode" id="searchControls" style="display:none;">
+    <input type="text" id="globalSearch" placeholder="🔍 Type to search..." oninput="debouncedSearch()">
+    <input type="text" id="withinSearch" placeholder="🔎 Search within results..." oninput="renderCards()">
+    <select id="searchOwnFilter" onchange="renderCards()"><option value="all">Show All</option><option value="owned">Owned Only</option><option value="need">Need Only</option></select>
+    <button class="primary" onclick="doGlobalSearch()">Search</button>
+    <button id="trackGoalBtn" class="track-goal-btn" style="display:none;" onclick="toggleGoalForCurrentSearch()">⭐ Track as Goal</button>
+  </div>
+  <div id="hintArea"></div>
+  <div id="setHeader"></div>
+  <div class="stats" id="setStats" style="display:none;">
+    <div class="stat-card"><div class="label">Set Total</div><div class="value" id="totalStat">0</div></div>
+    <div class="stat-card owned"><div class="label">Owned</div><div class="value" id="ownedStat">0</div></div>
+    <div class="stat-card need"><div class="label">Still Need</div><div class="value" id="needStat">0</div></div>
+    <div class="stat-card pct"><div class="label">Set Completion</div><div class="value" id="pctStat">0%</div><div class="progress"><div class="progress-fill" id="progressFill" style="width:0%"></div></div></div>
+  </div>
+  <div class="stats" id="goalStats" style="display:none;">
+    <div class="stat-card"><div class="label">Goal Total</div><div class="value" id="goalTotalStat">0</div></div>
+    <div class="stat-card owned"><div class="label">Owned</div><div class="value" id="goalOwnedStat">0</div></div>
+    <div class="stat-card need"><div class="label">Still Need</div><div class="value" id="goalNeedStat">0</div></div>
+    <div class="stat-card pct"><div class="label">Goal Progress</div><div class="value" id="goalPctStat">0%</div><div class="progress"><div class="progress-fill" id="goalProgressFill" style="width:0%"></div></div></div>
+  </div>
+  <div id="cardArea"><div class="empty">👋 Pick a mode above to start browsing cards!</div></div>
+  <div class="load-more" id="loadMore" style="display:none;"><button class="primary" onclick="loadMoreResults()">Load More Results</button></div>
+</div>
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this) closeModal()">
+  <div class="modal"><button class="modal-close" onclick="closeModal()">✕</button><div class="modal-body" id="modalBody"></div></div>
+</div>
+<footer>Card data, images & prices from TCGdex (free, no key, multilingual) • Collection saved locally • Export often! 💾</footer>
+<script>
+/* ===== TCGdex only — free, no key, CORS-enabled ===== */
+let language = localStorage.getItem("pokeLang") || "en";
+const TCG = () => `https://api.tcgdex.net/v2/${language}`;
+let allSets=[], setMap={}, currentSet=null, currentCards=[], mode="set";
+let searchPage=1, searchQuery="", hasMore=false, searchTotal=0;
+let collection=JSON.parse(localStorage.getItem("pokeCollection")||"{}");
+let goals=JSON.parse(localStorage.getItem("pokeGoals")||"{}");
+let cardIndex={};
+document.getElementById("langSelect").value = language;
+
+function setIdFromId(id){ const i=(""+id).lastIndexOf("-"); return i>0?(""+id).slice(0,i):id; }
+
+/* ---- Bulletproof image loader: high.webp -> high.png -> clean name ---- */
+function makeImg(box, base, name, quality){
+  box.textContent="";
+  if(!base){ box.textContent = name || "No image"; return; }
+  const img=document.createElement("img");
+  img.loading="lazy"; img.alt=name||"";
+  img.dataset.base=base; img.dataset.q=quality; img.dataset.name=name||""; img.dataset.step="0";
+  img.addEventListener("error",function(){
+    if(this.dataset.step==="0"){ this.dataset.step="1"; this.src=`${this.dataset.base}/${this.dataset.q}.png`; }
+    else{ const s=document.createElement("span"); s.style.cssText="color:var(--muted);font-size:11px;padding:8px;text-align:center;"; s.textContent=this.dataset.name||"No image"; this.replaceWith(s); }
+  });
+  img.src=`${base}/${quality}.webp`;
+  box.appendChild(img);
+}
+
+/* ---------- Sets ---------- */
+async function loadSets(){
+  try{
+    const res=await fetch(`${TCG()}/sets`); if(!res.ok) throw new Error("HTTP "+res.status);
+    allSets=await res.json();
+    allSets.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+    setMap={}; allSets.forEach(s=>setMap[s.id]=s.name);
+    const sel=document.getElementById("setSelect");
+    sel.innerHTML='<option value="">-- Select a Set --</option>';
+    allSets.forEach(s=>{ const o=document.createElement("option"); const cnt=s.cardCount?(s.cardCount.official||s.cardCount.total):"?";
+      o.value=s.id; o.textContent=`${s.name} (${cnt} cards)`; sel.appendChild(o); });
+    updateGlobalStats();
+  }catch(e){ document.getElementById("cardArea").innerHTML=`<div class="empty">⚠️ Couldn't load sets from TCGdex.<br><small>${e.message}</small></div>`; }
+}
+function onLangChange(){ language=document.getElementById("langSelect").value; localStorage.setItem("pokeLang",language);
+  cardIndex={}; currentCards=[]; currentSet=null; loadSets(); setMode(mode==="goals"?"goals":"set",null); }
+async function loadSet(){
+  const id=document.getElementById("setSelect").value; if(!id) return;
+  document.getElementById("cardArea").innerHTML=`<div class="loading">Loading cards</div>`;
+  document.getElementById("setStats").style.display="none";
+  try{
+    const res=await fetch(`${TCG()}/sets/${id}`); const data=await res.json(); currentSet=data;
+    const total=data.cardCount?(data.cardCount.official||data.cardCount.total):"?";
+    currentCards=(data.cards||[]).map(c=>({...c,_setId:id,_setName:data.name,_setTotal:total}));
+    currentCards.forEach(c=>{ if(!cardIndex[c.id]) cardIndex[c.id]=c; });
+    renderSetHeader(); renderCards();
+  }catch(e){ document.getElementById("cardArea").innerHTML=`<div class="empty">⚠️ Failed to load set.<br><small>${e.message}</small></div>`; }
+}
+function renderSetHeader(){ const s=currentSet; if(!s) return;
+  const logo=s.logo?`${s.logo}.webp`:"";
+  const cnt=s.cardCount?(s.cardCount.official||s.cardCount.total):"?";
+  document.getElementById("setHeader").innerHTML=`<div class="set-header">${logo}<div><h2>${s.name}</h2><div class="meta">${s.serie?s.serie.name+" • ":""}${s.releaseDate?"Released "+s.releaseDate+" • ":""}${cnt} cards</div></div></div>`; }
+
+/* ---------- Search ---------- */
+let st;
+function debouncedSearch(){ clearTimeout(st); st=setTimeout(doGlobalSearch,500); }
+function searchUrl(page){ const field=mode==="pokemon"?"name":"illustrator";
+  return `${TCG()}/cards?${field}=${encodeURIComponent(searchQuery)}&pagination:page=${page}&pagination:itemsPerPage=60`; }
+async function doGlobalSearch(){
+  const q=document.getElementById("globalSearch").value.trim();
+  if(!q){ document.getElementById("cardArea").innerHTML=`<div class="empty">Type something to search 🔍</div>`;
+    document.getElementById("trackGoalBtn").style.display="none"; document.getElementById("goalStats").style.display="none"; return; }
+  searchQuery=q; searchPage=1; currentCards=[];
+  document.getElementById("cardArea").innerHTML=`<div class="loading">Searching</div>`;
+  await fetchSearchPage(true); updateTrackGoalButton();
+}
+async function fetchSearchPage(first){
+  try{
+    const res=await fetch(searchUrl(searchPage));
+    const total=parseInt(res.headers.get("pagination-total-count")||"0");
+    const data=await res.json();
+    const rows=(Array.isArray(data)?data:[]).map(c=>({...c,_setId:setIdFromId(c.id),_setName:setMap[setIdFromId(c.id)]||setIdFromId(c.id)}));
+    rows.forEach(c=>{ if(!cardIndex[c.id]) cardIndex[c.id]=c; });
+    currentCards=currentCards.concat(rows);
+    searchTotal=total||currentCards.length; hasMore=rows.length===60;
+    if(first){ updateGoalStatsForCurrentSearch(searchTotal);
+      const k=goalKey(mode,searchQuery); if(goals[k]){ goals[k].total=searchTotal; goals[k].lastUpdated=new Date().toISOString(); localStorage.setItem("pokeGoals",JSON.stringify(goals)); } }
+    renderCards();
+    document.getElementById("loadMore").style.display=hasMore?"block":"none";
+    if(!currentCards.length) document.getElementById("cardArea").innerHTML=`<div class="empty">No results for "${searchQuery}" 😢</div>`;
+  }catch(e){ document.getElementById("cardArea").innerHTML=`<div class="empty">⚠️ Search failed.<br><small>${e.message}</small></div>`; }
+}
+async function loadMoreResults(){ searchPage++; await fetchSearchPage(false); }
+
+/* ---------- Goals ---------- */
+function goalKey(t,q){ return `${t}:${q.toLowerCase()}`; }
+function updateTrackGoalButton(){ const b=document.getElementById("trackGoalBtn");
+  if((mode==="pokemon"||mode==="artist")&&searchQuery){ b.style.display="inline-flex";
+    if(goals[goalKey(mode,searchQuery)]){ b.textContent="✓ Goal Tracked"; b.classList.add("tracked"); } else { b.textContent="⭐ Track as Goal"; b.classList.remove("tracked"); } }
+  else b.style.display="none"; }
+function toggleGoalForCurrentSearch(){ if(!searchQuery) return; const k=goalKey(mode,searchQuery);
+  if(goals[k]){ if(confirm(`Remove goal "${searchQuery}"?`)) delete goals[k]; }
+  else goals[k]={type:mode,query:searchQuery,total:searchTotal||currentCards.length,created:new Date().toISOString(),lastUpdated:new Date().toISOString()};
+  localStorage.setItem("pokeGoals",JSON.stringify(goals)); updateTrackGoalButton(); updateGlobalStats(); updateGoalStatsForCurrentSearch(searchTotal); }
+function updateGoalStatsForCurrentSearch(total){ const k=goalKey(mode,searchQuery);
+  if(!goals[k]||!total){ document.getElementById("goalStats").style.display="none"; return; }
+  const owned=countOwnedForGoal(mode,searchQuery), need=Math.max(0,total-owned), pct=total?Math.round(owned/total*100):0;
+  document.getElementById("goalTotalStat").textContent=total; document.getElementById("goalOwnedStat").textContent=owned;
+  document.getElementById("goalNeedStat").textContent=need; document.getElementById("goalPctStat").textContent=pct+"%";
+  document.getElementById("goalProgressFill").style.width=pct+"%"; document.getElementById("goalStats").style.display="flex"; }
+function countOwnedForGoal(type,query){ const q=query.toLowerCase();
+  return Object.values(collection).filter(c=>{ if(type==="pokemon") return c.name&&c.name.toLowerCase().includes(q);
+    if(type==="artist") return c.artist&&c.artist.toLowerCase().includes(q); return false; }).length; }
+function renderGoalsView(){ document.getElementById("cardArea").innerHTML="";
+  const list=Object.entries(goals);
+  if(!list.length){ document.getElementById("cardArea").innerHTML=`<div class="empty">🎯 No goals yet!<br><br>Go to <b>🐉 By Pokémon</b> or <b>🎨 By Artist</b>, search, then click <b>⭐ Track as Goal</b>.</div>`; return; }
+  const wrap=document.createElement("div"); wrap.className="goals-grid";
+  list.forEach(([k,g])=>{ const owned=countOwnedForGoal(g.type,g.query), total=g.total||0, pct=total?Math.round(owned/total*100):0, done=total>0&&owned>=total;
+    const emoji=g.type==="pokemon"?"🐉":"🎨", lab=g.type==="pokemon"?"Pokémon":"Artist";
+    const d=document.createElement("div"); d.className="goal-card"+(done?" complete":"");
+    d.innerHTML=`<div class="goal-header"><div class="goal-title"><span>${emoji}</span><span>${g.query}</span></div><span class="goal-type-badge ${g.type}">${lab}</span></div>
+      <div class="goal-progress-row"><div class="goal-count"><b>${owned}</b> of <b>${total}</b> cards${done?" 🏆":""}</div><div class="goal-pct">${pct}%</div></div>
+      <div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="goal-actions"><button onclick="event.stopPropagation();refreshGoal('${k}')">🔄 Refresh</button><button class="goal-remove" onclick="event.stopPropagation();removeGoal('${k}')">🗑️ Remove</button></div>`;
+    d.addEventListener("click",()=>openGoal(g.type,g.query)); wrap.appendChild(d); });
+  document.getElementById("cardArea").appendChild(wrap); }
+function openGoal(type,query){ document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.querySelector(`.tab[data-mode="${type}"]`).classList.add("active"); mode=type;
+  document.getElementById("setControls").style.display="none"; document.getElementById("searchControls").style.display="grid";
+  document.getElementById("hintArea").innerHTML=`<div class="hint">🎯 Goal: <b>${query}</b> — use <b>🔎 Search within results</b> to find a card. Click a card for prices & variants.</div>`;
+  document.getElementById("globalSearch").value=query; document.getElementById("withinSearch").value=""; doGlobalSearch(); }
+async function refreshGoal(k){ const g=goals[k]; if(!g) return; const btn=event.target; btn.textContent="⏳";
+  try{ const field=g.type==="pokemon"?"name":"illustrator";
+    const res=await fetch(`${TCG()}/cards?${field}=${encodeURIComponent(g.query)}&pagination:page=1&pagination:itemsPerPage=1`);
+    const total=parseInt(res.headers.get("pagination-total-count")||"0");
+    goals[k].total=total; goals[k].lastUpdated=new Date().toISOString(); localStorage.setItem("pokeGoals",JSON.stringify(goals)); renderGoalsView();
+  }catch(e){ alert("Refresh failed: "+e.message); btn.textContent="🔄 Refresh"; } }
+function removeGoal(k){ if(!confirm(`Remove goal "${goals[k].query}"?`)) return; delete goals[k];
+  localStorage.setItem("pokeGoals",JSON.stringify(goals)); updateGlobalStats(); renderGoalsView(); }
+
+/* ---------- Modes ---------- */
+function setMode(nm,ev){ mode=nm; document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  if(ev&&ev.target) ev.target.classList.add("active"); else { const t=document.querySelector(`.tab[data-mode="${nm}"]`); if(t)t.classList.add("active"); }
+  document.getElementById("setControls").style.display=nm==="set"?"grid":"none";
+  document.getElementById("searchControls").style.display=(nm==="pokemon"||nm==="artist")?"grid":"none";
+  document.getElementById("setHeader").innerHTML=""; document.getElementById("setStats").style.display="none";
+  document.getElementById("goalStats").style.display="none"; document.getElementById("loadMore").style.display="none";
+  document.getElementById("trackGoalBtn").style.display="none"; currentCards=[];
+  const hint=document.getElementById("hintArea"), sb=document.getElementById("globalSearch"), wi=document.getElementById("withinSearch"); if(wi)wi.value="";
+  if(nm==="pokemon"){ hint.innerHTML=`<div class="hint">💡 Search any Pokémon (e.g. <b>Charizard</b>). Use <b>Search within results</b> to narrow, click a card for prices & variants, <b>⭐ Track as Goal</b> to save.</div>`;
+    sb.placeholder="🐉 Search Pokémon name..."; sb.value=""; document.getElementById("cardArea").innerHTML=`<div class="empty">Type a Pokémon name to search every set 🔍</div>`; }
+  else if(nm==="artist"){ hint.innerHTML=`<div class="hint">💡 Search by illustrator (e.g. <b>Arita</b>). Click a card for prices & variants, <b>⭐ Track as Goal</b> to save.</div>`;
+    sb.placeholder="🎨 Search illustrator name..."; sb.value=""; document.getElementById("cardArea").innerHTML=`<div class="empty">Type an illustrator name to find their cards 🎨</div>`; }
+  else if(nm==="goals"){ hint.innerHTML=`<div class="hint">🎯 Your saved goals. Click one to open it, then search within it for a card.</div>`; renderGoalsView(); }
+  else { hint.innerHTML=""; if(!currentSet) document.getElementById("cardArea").innerHTML=`<div class="empty">👋 Select a set to browse cards!</div>`; else { renderSetHeader(); renderCards(); } } }
+
+/* ---------- Render grid ---------- */
+function isOwned(id){ return !!collection[id]; }
+function renderCards(){ if(mode==="goals") return; if(!currentCards.length) return;
+  let list=currentCards.slice();
+  if(mode==="set"){ const s=document.getElementById("setSearch").value.toLowerCase(), own=document.getElementById("ownFilter").value;
+    list=list.filter(c=>{ const mS=!s||(c.name||"").toLowerCase().includes(s)||(""+c.localId).toLowerCase().includes(s);
+      const o=isOwned(c.id), mO=own==="all"||(own==="owned"&&o)||(own==="need"&&!o); return mS&&mO; });
+    const total=currentCards.length, owned=currentCards.filter(c=>isOwned(c.id)).length, pct=total?Math.round(owned/total*100):0;
+    document.getElementById("totalStat").textContent=total; document.getElementById("ownedStat").textContent=owned;
+    document.getElementById("needStat").textContent=total-owned; document.getElementById("pctStat").textContent=pct+"%";
+    document.getElementById("progressFill").style.width=pct+"%"; document.getElementById("setStats").style.display="flex";
+  } else { const w=document.getElementById("withinSearch").value.toLowerCase(), own=document.getElementById("searchOwnFilter").value;
+    list=list.filter(c=>{ const mW=!w||(c.name||"").toLowerCase().includes(w)||(""+c.localId).toLowerCase().includes(w)||(c._setName||"").toLowerCase().includes(w);
+      const o=isOwned(c.id), mO=own==="all"||(own==="owned"&&o)||(own==="need"&&!o); return mW&&mO; });
+    document.getElementById("setStats").style.display="none"; }
+  if(!list.length){ document.getElementById("cardArea").innerHTML=`<div class="empty">No cards match your filters.</div>`; return; }
+  const grid=document.createElement("div"); grid.className="grid";
+  list.forEach(c=>{ const owned=isOwned(c.id); const div=document.createElement("div"); div.className="card"+(owned?" owned":"");
+    const stored=collection[c.id]; const price=stored&&stored.price?`$${(+stored.price).toFixed(2)}`:"";
+    div.innerHTML=`<div class="card-clickable"><div class="imgbox"></div>
+      <div class="card-info"><div class="card-name">${c.name||""}</div><div class="card-meta"><b>#${c.localId||"?"}</b><br>${c._setName||""}</div>
+      ${price?`<div class="card-meta" style="color:var(--green);font-weight:700;">${price}</div>`:""}</div></div>
+      <div class="card-actions"><button class="add-btn ${owned?"remove":"add"}">${owned?"✓ In Collection":"+ Add to Collection"}</button></div>`;
+    makeImg(div.querySelector(".imgbox"), c.image, c.name, "high");
+    div.querySelector(".card-clickable").onclick=()=>openModal(c.id);
+    div.querySelector(".add-btn").onclick=(ev)=>{ ev.stopPropagation(); toggleCard(c.id); };
+    grid.appendChild(div); });
+  document.getElementById("cardArea").innerHTML=""; document.getElementById("cardArea").appendChild(grid); }
+function markAllVisible(){ const s=document.getElementById("setSearch").value.toLowerCase(), own=document.getElementById("ownFilter").value;
+  currentCards.forEach(c=>{ const mS=!s||(c.name||"").toLowerCase().includes(s)||(""+c.localId).toLowerCase().includes(s);
+    const o=isOwned(c.id), mO=own==="all"||(own==="owned"&&o)||(own==="need"&&!o);
+    if(mS&&mO&&!collection[c.id]) collection[c.id]={owned:true,date:new Date().toISOString(),name:c.name||"",set:c._setName||"",number:c.localId||"",artist:"",image:c.image||"",price:0,variants:[]}; });
+  localStorage.setItem("pokeCollection",JSON.stringify(collection)); renderCards(); updateGlobalStats(); }
+
+/* ---------- Card detail + prices + VARIANTS ---------- */
+async function ensureFull(id){ if(cardIndex[id]&&cardIndex[id]._full) return cardIndex[id];
+  const res=await fetch(`${TCG()}/cards/${id}`); const full=await res.json(); full._full=true;
+  full._setId=full.set?full.set.id:setIdFromId(id); full._setName=full.set?full.set.name:(setMap[full._setId]||full._setId);
+  full._setTotal=full.set&&full.set.cardCount?(full.set.cardCount.official||full.set.cardCount.total):"?";
+  cardIndex[id]={...cardIndex[id],...full}; return cardIndex[id]; }
+function tcgdexMarketPrice(full){ const p=full.pricing; if(!p) return 0;
+  if(p.tcgplayer){ for(const k in p.tcgplayer){ const v=p.tcgplayer[k]; if(v&&typeof v==="object"&&(v.marketPrice||v.market)) return v.marketPrice||v.market; } }
+  if(p.cardmarket&&(p.cardmarket.trend||p.cardmarket.avg)) return p.cardmarket.trend||p.cardmarket.avg; return 0; }
+async function toggleCard(id){ if(collection[id]) delete collection[id];
+  else { let c=cardIndex[id]; try{ c=await ensureFull(id); }catch(e){}
+    collection[id]={owned:true,date:new Date().toISOString(),name:c.name||"",set:c._setName||"",number:c.localId||"",artist:c.illustrator||"",image:c.image||"",price:tcgdexMarketPrice(c)||0,variants:[]}; }
+  localStorage.setItem("pokeCollection",JSON.stringify(collection)); renderCards(); updateGlobalStats();
+  if((mode==="pokemon"||mode==="artist")&&searchQuery) updateGoalStatsForCurrentSearch(searchTotal);
+  if(document.getElementById("modalOverlay").classList.contains("open")){ refreshModalAddBtn(id); renderVariantSection(cardIndex[id]); } }
+
+/* Build the list of variants for THIS card (normal / holo / reverse holo / etc.) */
+const VARIANT_LABELS={ "normal":"Normal","holofoil":"Holofoil","reverse-holofoil":"Reverse Holo",
+  "1st-edition":"1st Edition","1st-edition-holofoil":"1st Ed. Holo","unlimited":"Unlimited",
+  "unlimited-holofoil":"Unlimited Holo","promo":"Promo" };
+const BOOL_TO_KEY={ normal:"normal", holo:"holofoil", reverse:"reverse-holofoil", firstEdition:"1st-edition", wPromo:"promo" };
+function collectVariants(c){
+  const keys=[], seen=new Set(), usd={};
+  const tp=(c.pricing&&c.pricing.tcgplayer)||{};
+  for(const k in tp){ const v=tp[k]; if(v&&typeof v==="object"){ if(!seen.has(k)){ seen.add(k); keys.push(k); }
+    usd[k]=(v.marketPrice!=null?v.marketPrice:(v.midPrice!=null?v.midPrice:(v.lowPrice!=null?v.lowPrice:null))); } }
+  if(c.variants){ for(const b in BOOL_TO_KEY){ if(c.variants[b]){ const k=BOOL_TO_KEY[b]; if(!seen.has(k)){ seen.add(k); keys.push(k); } } } }
+  if(!keys.length){ keys.push("normal"); }
+  return { keys, usd };
+}
+function renderVariantSection(c){
+  const area=document.getElementById("variantArea"); if(!area) return;
+  const {keys,usd}=collectVariants(c);
+  const ownedVars=(collection[c.id]&&collection[c.id].variants)||[];
+  area.innerHTML=`<div class="variant-grid">`+keys.map(k=>{
+    const owned=ownedVars.includes(k);
+    const price=usd[k]!=null?`$${(+usd[k]).toFixed(2)}`:"—";
+    return `<div class="variant-chip ${owned?"owned":""}" data-vk="${k}">
+      <div class="variant-name">${VARIANT_LABELS[k]||k}</div>
+      <div class="variant-price">${price}</div>
+      <div class="variant-toggle">${owned?"✓ Owned":"+ Mark owned"}</div>
+    </div>`; }).join("")+`</div>`;
+  area.querySelectorAll(".variant-chip").forEach(el=>{ el.onclick=()=>toggleVariant(c.id, el.dataset.vk); });
+}
+function toggleVariant(id, vk){
+  let c=cardIndex[id];
+  if(!collection[id]){ collection[id]={owned:true,date:new Date().toISOString(),name:c.name||"",set:c._setName||"",
+    number:c.localId||"",artist:c.illustrator||"",image:c.image||"",price:tcgdexMarketPrice(c)||0,variants:[]}; }
+  if(!collection[id].variants) collection[id].variants=[];
+  const arr=collection[id].variants, i=arr.indexOf(vk);
+  if(i>=0) arr.splice(i,1); else arr.push(vk);
+  localStorage.setItem("pokeCollection",JSON.stringify(collection));
+  renderVariantSection(c); refreshModalAddBtn(id); renderCards(); updateGlobalStats();
+  if((mode==="pokemon"||mode==="artist")&&searchQuery) updateGoalStatsForCurrentSearch(searchTotal);
+}
+async function openModal(id){ const ov=document.getElementById("modalOverlay"), body=document.getElementById("modalBody");
+  ov.classList.add("open"); document.body.style.overflow="hidden"; body.innerHTML=`<div class="loading" style="grid-column:1/-1;">Loading card</div>`;
+  let c; try{ c=await ensureFull(id); }catch(e){ body.innerHTML=`<div class="empty" style="grid-column:1/-1;">⚠️ ${e.message}</div>`; return; }
+  const owned=isOwned(c.id), chips=[];
+  if(c.rarity) chips.push(`<div class="detail-chip">Rarity: <b>${c.rarity}</b></div>`);
+  if(c.category) chips.push(`<div class="detail-chip">${c.category}${c.stage?" • "+c.stage:""}</div>`);
+  if(c.hp) chips.push(`<div class="detail-chip">HP: <b>${c.hp}</b></div>`);
+  if(c.types) chips.push(`<div class="detail-chip">Type: <b>${c.types.join(", ")}</b></div>`);
+  if(c.illustrator) chips.push(`<div class="detail-chip">🎨 <b>${c.illustrator}</b></div>`);
+  if(c.set&&c.set.releaseDate) chips.push(`<div class="detail-chip">Released: <b>${c.set.releaseDate}</b></div>`);
+  if(c.dexId) chips.push(`<div class="detail-chip">Dex #<b>${c.dexId.join(", ")}</b></div>`);
+  body.innerHTML=`<div class="modal-img-col"><div class="imgbox"></div>
+      <button class="add-btn ${owned?"remove":"add"} modal-add-btn" id="modalAddBtn">${owned?"✓ In Collection (click to remove)":"+ Add to Collection"}</button></div>
+    <div class="modal-detail-col"><h2>${c.name||""}</h2><div class="sub">${c._setName||""} • #${c.localId||"?"}${c._setTotal?"/"+c._setTotal:""}</div>
+      <div class="detail-row">${chips.join("")}</div>
+      <div class="section-title">💰 Market Prices</div><div class="price-wrap" id="priceArea">${renderTcgdexPricing(c.pricing)}</div>
+      <div class="section-title">🔀 Variants of This Card</div>
+      <div id="variantArea"></div></div>`;
+  makeImg(body.querySelector(".modal-img-col .imgbox"), c.image, c.name, "high");
+  document.getElementById("modalAddBtn").onclick=()=>toggleCard(c.id);
+  renderVariantSection(c); }
+function fmt(n,cur){ return (n==null||isNaN(n))?"—":(cur||"$")+(+n).toFixed(2); }
+function renderTcgdexPricing(p){ if(!p) return `<div style="color:var(--muted);padding:8px 0;">No price data available for this card yet.</div>`;
+  let html="";
+  if(p.tcgplayer){ html+=`<div class="price-source"><h4>🇺🇸 TCGplayer (USD)</h4></div><table class="price-table"><tr><th>Variant</th><th>Low</th><th>Market</th><th>High</th></tr>`;
+    for(const k in p.tcgplayer){ const v=p.tcgplayer[k]; if(!v||typeof v!=="object") continue;
+      html+=`<tr><td>${VARIANT_LABELS[k]||k}</td><td>${fmt(v.lowPrice)}</td><td class="price-market">${fmt(v.marketPrice!=null?v.marketPrice:v.midPrice)}</td><td>${fmt(v.highPrice)}</td></tr>`; }
+    html+=`</table>`; if(p.tcgplayer.updated) html+=`<div class="price-updated">Updated ${p.tcgplayer.updated}</div>`; }
+  if(p.cardmarket){ const m=p.cardmarket; html+=`<div class="price-source"><h4>🇪🇺 Cardmarket (EUR)</h4></div><table class="price-table"><tr><th>Trend</th><th>Avg</th><th>Avg 7d</th><th>Low</th></tr>
+    <tr><td class="price-market">${fmt(m.trend,"€")}</td><td>${fmt(m.avg,"€")}</td><td>${fmt(m.avg7,"€")}</td><td>${fmt(m.low,"€")}</td></tr></table>`;
+    if(m.updated) html+=`<div class="price-updated">Updated ${m.updated}</div>`; }
+  return html||`<div style="color:var(--muted);padding:8px 0;">No price data available for this card yet.</div>`; }
+function refreshModalAddBtn(id){ const b=document.getElementById("modalAddBtn"); if(!b) return; const owned=isOwned(id);
+  b.className=`add-btn ${owned?"remove":"add"} modal-add-btn`; b.textContent=owned?"✓ In Collection (click to remove)":"+ Add to Collection"; }
+function closeModal(){ document.getElementById("modalOverlay").classList.remove("open"); document.body.style.overflow=""; }
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
+
+/* ---------- Stats + Import/Export ---------- */
+function updateGlobalStats(){ const e=Object.values(collection);
+  document.getElementById("globalOwned").textContent=e.length;
+  document.getElementById("globalSets").textContent=new Set(e.map(x=>x.set).filter(Boolean)).size;
+  document.getElementById("globalGoals").textContent=Object.keys(goals).length;
+  const val=e.reduce((s,x)=>s+(+x.price||0),0);
+  document.getElementById("globalValue").textContent="$"+val.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function exportCollection(){ const payload={collection,goals,exported:new Date().toISOString()};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}); const url=URL.createObjectURL(blob), a=document.createElement("a");
+  a.href=url; a.download=`pokemon-collection-${new Date().toISOString().split("T")[0]}.json`; a.click(); URL.revokeObjectURL(url); }
+function importCollection(e){ const f=e.target.files[0]; if(!f) return; const r=new FileReader();
+  r.onload=ev=>{ try{ const imp=JSON.parse(ev.target.result); const nc=imp.collection||imp, ng=imp.goals||{};
+    if(confirm("Merge with existing data? Cancel = REPLACE everything.")){ collection={...collection,...nc}; goals={...goals,...ng}; } else { collection=nc; goals=ng; }
+    localStorage.setItem("pokeCollection",JSON.stringify(collection)); localStorage.setItem("pokeGoals",JSON.stringify(goals));
+    updateGlobalStats(); if(mode==="goals") renderGoalsView(); else renderCards(); alert("✅ Import successful!");
+  }catch(err){ alert("❌ Invalid file: "+err.message); } }; r.readAsText(f); }
+function resetCollection(){ if(confirm("⚠️ Delete your ENTIRE collection AND all goals? Can't be undone (unless exported).")){
+  collection={}; goals={}; localStorage.removeItem("pokeCollection"); localStorage.removeItem("pokeGoals");
+  updateGlobalStats(); if(mode==="goals") renderGoalsView(); else renderCards(); } }
+
+loadSets();
+</script>
+</body>
+</html>
