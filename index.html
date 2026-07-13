@@ -17,6 +17,8 @@
   button.primary{background:var(--accent);color:#222;font-weight:600;border:none;} button.primary:hover{background:#ffd633;}
   button.danger{background:var(--red);border:none;color:white;}
   .lang-select{background:rgba(255,255,255,0.15);border-color:rgba(255,255,255,0.3);}
+  .sync-badge{font-size:12px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);white-space:nowrap;}
+  .sync-badge.saved{background:rgba(63,185,80,.25);} .sync-badge.saving{background:rgba(255,203,5,.25);} .sync-badge.error{background:rgba(238,21,21,.3);} .sync-badge.offline{background:rgba(139,145,184,.25);}
   .container{padding:20px 24px;max-width:1400px;margin:0 auto;}
   .tabs{display:flex;gap:4px;margin-bottom:16px;background:var(--panel);padding:6px;border-radius:12px;border:1px solid var(--border);max-width:fit-content;flex-wrap:wrap;}
   .tab{padding:10px 20px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--muted);border:none;background:transparent;}
@@ -102,6 +104,14 @@
   .variant-price{color:var(--green);font-weight:700;font-size:15px;}
   .variant-toggle{font-size:11px;color:var(--muted);margin-top:4px;font-weight:600;}
   .variant-chip.owned .variant-toggle{color:var(--green);}
+  /* Login */
+  .login-box{max-width:420px;width:100%;padding:32px;}
+  .login-box h2{margin:0 0 6px 0;font-size:24px;} .login-box p{color:var(--muted);margin:0 0 20px 0;font-size:14px;}
+  .login-box label{display:block;font-size:12px;color:var(--muted);margin:12px 0 4px;text-transform:uppercase;letter-spacing:1px;}
+  .login-box input{width:100%;}
+  .login-box button{width:100%;margin-top:18px;padding:12px;}
+  #loginError{color:var(--red);font-size:13px;margin-top:12px;min-height:16px;}
+  #loginInfo{color:var(--muted);font-size:12px;margin-top:14px;}
   footer{text-align:center;padding:20px;color:var(--muted);font-size:12px;border-top:1px solid var(--border);margin-top:40px;}
   a{color:var(--accent);text-decoration:none;}
 </style>
@@ -110,6 +120,8 @@
 <header>
   <h1>⚡ Pokémon <span>Card Tracker</span></h1>
   <div class="actions">
+    <span class="sync-badge offline" id="syncBadge">☁️ Offline</span>
+    <button id="accountBtn" onclick="accountClick()">🔑 Sign In</button>
     <select class="lang-select" id="langSelect" onchange="onLangChange()" title="Card language">
       <option value="en">🇺🇸 English</option>
       <option value="ja">🇯🇵 Japanese</option>
@@ -172,8 +184,32 @@
 <div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this) closeModal()">
   <div class="modal"><button class="modal-close" onclick="closeModal()">✕</button><div class="modal-body" id="modalBody"></div></div>
 </div>
-<footer>Card data, images & prices from TCGdex (free, no key, multilingual) • Collection saved locally • Export often! 💾</footer>
+<div class="modal-overlay" id="loginOverlay" onclick="if(event.target===this) closeLogin()">
+  <div class="modal login-box">
+    <button class="modal-close" onclick="closeLogin()">✕</button>
+    <h2>☁️ Sign in to sync</h2>
+    <p>Log in to save your collection to the cloud and access it on any device.</p>
+    <label>Email</label>
+    <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="username">
+    <label>Password</label>
+    <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <button class="primary" onclick="doLogin()">Sign In</button>
+    <div id="loginError"></div>
+    <div id="loginInfo">Your collection stays private — only you can read or write it.</div>
+  </div>
+</div>
+<footer>Card data, images & prices from TCGdex • Cloud sync by Firebase • Export often! 💾</footer>
 <script>
+/* ===== Firebase config ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyBUTiUCFrlAD0W8GKCWqEpkpS7SScxQUAw",
+  authDomain: "pk-tracker-b9d9e.firebaseapp.com",
+  projectId: "pk-tracker-b9d9e",
+  storageBucket: "pk-tracker-b9d9e.firebasestorage.app",
+  messagingSenderId: "616075733463",
+  appId: "1:616075733463:web:be54f5338ad237e5878392"
+};
+
 /* ===== TCGdex only — free, no key, CORS-enabled ===== */
 let language = localStorage.getItem("pokeLang") || "en";
 const TCG = () => `https://api.tcgdex.net/v2/${language}`;
@@ -183,6 +219,72 @@ let collection=JSON.parse(localStorage.getItem("pokeCollection")||"{}");
 let goals=JSON.parse(localStorage.getItem("pokeGoals")||"{}");
 let cardIndex={};
 document.getElementById("langSelect").value = language;
+
+/* ===== Cloud sync (Firebase) ===== */
+let fb={ready:false,user:null,db:null,auth:null,fns:{}};
+let syncTimer=null;
+/* Intercept saves so any change auto-syncs to cloud */
+const _origSet = localStorage.setItem.bind(localStorage);
+localStorage.setItem = function(k,v){ _origSet(k,v); if(k==="pokeCollection"||k==="pokeGoals") scheduleCloudSync(); };
+
+function setSyncBadge(state,msg){ const b=document.getElementById("syncBadge"); if(!b) return;
+  b.className="sync-badge "+state;
+  b.textContent = state==="saved"?"☁️ Synced": state==="saving"?"☁️ Saving…": state==="error"?("⚠️ "+(msg||"Sync error")): "☁️ Offline"; }
+function scheduleCloudSync(){ if(!fb.ready||!fb.user) return; clearTimeout(syncTimer); syncTimer=setTimeout(cloudSync,1000); }
+async function cloudSync(){ if(!fb.ready||!fb.user) return;
+  try{ setSyncBadge("saving");
+    await fb.fns.setDoc(fb.fns.doc(fb.db,"users",fb.user.uid),{collection,goals,updated:Date.now()});
+    setSyncBadge("saved");
+  }catch(e){ setSyncBadge("error",e.code||e.message); } }
+async function cloudLoad(){
+  try{ setSyncBadge("saving");
+    const snap=await fb.fns.getDoc(fb.fns.doc(fb.db,"users",fb.user.uid));
+    if(snap.exists()){
+      const d=snap.data();
+      collection={...(collection||{}),...(d.collection||{})};   // merge (union) local + cloud
+      goals={...(goals||{}),...(d.goals||{})};
+      _origSet("pokeCollection",JSON.stringify(collection));
+      _origSet("pokeGoals",JSON.stringify(goals));
+    }
+    await cloudSync(); // push merged union back up so all devices converge
+    updateGlobalStats(); if(mode==="goals") renderGoalsView(); else renderCards();
+    setSyncBadge("saved");
+  }catch(e){ setSyncBadge("error",e.code||e.message); } }
+
+async function initFirebase(){
+  try{
+    const appMod  = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
+    const authMod = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
+    const fsMod   = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
+    const app = appMod.initializeApp(firebaseConfig);
+    fb.auth = authMod.getAuth(app);
+    fb.db   = fsMod.getFirestore(app);
+    fb.fns  = { doc:fsMod.doc, getDoc:fsMod.getDoc, setDoc:fsMod.setDoc,
+      signIn:authMod.signInWithEmailAndPassword, signOut:authMod.signOut };
+    fb.ready = true;
+    authMod.onAuthStateChanged(fb.auth, u=>{ fb.user=u; onAuthChange(u); });
+  }catch(e){ setSyncBadge("error","SDK load failed"); console.error(e);
+    document.getElementById("loginError").textContent="Couldn't load Firebase (network/CDN blocked?). The app still works offline."; }
+}
+function onAuthChange(u){
+  const btn=document.getElementById("accountBtn");
+  if(u){ btn.textContent="👤 "+(u.email.split("@")[0])+" (Sign out)"; closeLogin(); cloudLoad(); }
+  else { btn.textContent="🔑 Sign In"; setSyncBadge("offline"); }
+}
+function accountClick(){ if(fb.user){ if(confirm("Sign out? Your data stays safe in the cloud.")){ fb.fns.signOut(fb.auth); } } else openLogin(); }
+function openLogin(){ document.getElementById("loginOverlay").classList.add("open"); document.body.style.overflow="hidden";
+  document.getElementById("loginError").textContent=""; }
+function closeLogin(){ document.getElementById("loginOverlay").classList.remove("open"); document.body.style.overflow=""; }
+async function doLogin(){ const em=document.getElementById("loginEmail").value.trim(), pw=document.getElementById("loginPass").value;
+  const err=document.getElementById("loginError"); err.textContent="";
+  if(!fb.ready){ err.textContent="Firebase still loading — try again in a moment."; return; }
+  if(!em||!pw){ err.textContent="Enter email and password."; return; }
+  try{ err.textContent="Signing in…"; await fb.fns.signIn(fb.auth,em,pw); }
+  catch(e){ const c=e.code||""; err.textContent =
+    c.includes("invalid-cred")||c.includes("wrong-password")||c.includes("user-not-found") ? "Wrong email or password." :
+    c.includes("invalid-email") ? "That email doesn't look right." :
+    c.includes("unauthorized-domain") ? "This domain isn't authorized in Firebase → Authentication → Settings → Authorized domains." :
+    ("Sign-in failed: "+(e.message||c)); } }
 
 function setIdFromId(id){ const i=(""+id).lastIndexOf("-"); return i>0?(""+id).slice(0,i):id; }
 
@@ -377,7 +479,6 @@ async function toggleCard(id){ if(collection[id]) delete collection[id];
   if((mode==="pokemon"||mode==="artist")&&searchQuery) updateGoalStatsForCurrentSearch(searchTotal);
   if(document.getElementById("modalOverlay").classList.contains("open")){ refreshModalAddBtn(id); renderVariantSection(cardIndex[id]); } }
 
-/* Build the list of variants for THIS card (normal / holo / reverse holo / etc.) */
 const VARIANT_LABELS={ "normal":"Normal","holofoil":"Holofoil","reverse-holofoil":"Reverse Holo",
   "1st-edition":"1st Edition","1st-edition-holofoil":"1st Ed. Holo","unlimited":"Unlimited",
   "unlimited-holofoil":"Unlimited Holo","promo":"Promo" };
@@ -451,7 +552,7 @@ function renderTcgdexPricing(p){ if(!p) return `<div style="color:var(--muted);p
 function refreshModalAddBtn(id){ const b=document.getElementById("modalAddBtn"); if(!b) return; const owned=isOwned(id);
   b.className=`add-btn ${owned?"remove":"add"} modal-add-btn`; b.textContent=owned?"✓ In Collection (click to remove)":"+ Add to Collection"; }
 function closeModal(){ document.getElementById("modalOverlay").classList.remove("open"); document.body.style.overflow=""; }
-document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ closeModal(); closeLogin(); } });
 
 /* ---------- Stats + Import/Export ---------- */
 function updateGlobalStats(){ const e=Object.values(collection);
@@ -469,11 +570,12 @@ function importCollection(e){ const f=e.target.files[0]; if(!f) return; const r=
     localStorage.setItem("pokeCollection",JSON.stringify(collection)); localStorage.setItem("pokeGoals",JSON.stringify(goals));
     updateGlobalStats(); if(mode==="goals") renderGoalsView(); else renderCards(); alert("✅ Import successful!");
   }catch(err){ alert("❌ Invalid file: "+err.message); } }; r.readAsText(f); }
-function resetCollection(){ if(confirm("⚠️ Delete your ENTIRE collection AND all goals? Can't be undone (unless exported).")){
-  collection={}; goals={}; localStorage.removeItem("pokeCollection"); localStorage.removeItem("pokeGoals");
+function resetCollection(){ if(confirm("⚠️ Delete your ENTIRE collection AND all goals? (This also clears the cloud copy once it syncs.)")){
+  collection={}; goals={}; localStorage.setItem("pokeCollection","{}"); localStorage.setItem("pokeGoals","{}");
   updateGlobalStats(); if(mode==="goals") renderGoalsView(); else renderCards(); } }
 
 loadSets();
+initFirebase();
 </script>
 </body>
 </html>
